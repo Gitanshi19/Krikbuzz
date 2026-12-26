@@ -12,7 +12,7 @@ import AuthModal from './components/AuthModal.jsx';
 import VoiceControls from './components/VoiceControls.jsx';
 import AskMatchPanel from './components/AskMatchPanel.jsx';
 import AdminControls from './components/AdminControls.jsx';
-import BallEventOverlay from './components/BallEventOverlay.jsx';
+import ReactionOverlay from './components/ReactionOverlay.jsx';
 
 const MOBILE_TABS = [
   { id: 'match', label: 'Match', icon: Radio },
@@ -38,18 +38,35 @@ export default function App() {
   const logout = useAuthStore((s) => s.logout);
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#0E1012] pb-24 text-[#F3F4F6] lg:pb-10">
-      {/* Subtle ambient glow so glassmorphism cards have depth */}
+    <div className="relative min-h-screen overflow-x-clip bg-[#0E1012] pb-24 text-[#F3F4F6] lg:pb-10">
+      {/* Falling horizon light + angled stadium rays from top */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 overflow-hidden"
       >
-        <div className="absolute -top-40 left-1/4 h-96 w-96 rounded-full bg-emerald-500/[0.08] blur-[120px]" />
+        <div
+          className="absolute inset-x-0 top-0 h-[380px]"
+          style={{
+            background:
+              'radial-gradient(ellipse 85% 65% at 50% -10%, rgba(52, 211, 153, 0.24), rgba(16, 185, 129, 0.08) 48%, transparent 82%)',
+          }}
+        />
+        {/* Falling light rays */}
+        <div
+          className="absolute -top-24 left-1/2 h-[460px] w-[140%] -translate-x-1/2 opacity-55"
+          style={{
+            background:
+              'repeating-conic-gradient(from 165deg at 50% 0%, rgba(110, 231, 183, 0.14) 0deg 4deg, transparent 4deg 14deg)',
+            maskImage: 'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.45) 55%, transparent 100%)',
+            WebkitMaskImage:
+              'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.45) 55%, transparent 100%)',
+          }}
+        />
         <div className="absolute top-1/3 -right-24 h-80 w-80 rounded-full bg-sky-500/[0.06] blur-[120px]" />
       </div>
 
-      {/* Top App Bar */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0E1012]/90 backdrop-blur-md">
+      {/* Transparent Top App Bar */}
+      <header className="relative z-30 bg-transparent">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#22C55E]/15 text-[#4ADE80]">
@@ -95,13 +112,15 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-5 px-4 pt-5">
-        <Scoreboard
-          match={match}
-          balls={balls}
-          connectionStatus={connectionStatus}
-          lastSeq={lastSeq}
-        />
+      <main className="mx-auto max-w-6xl space-y-5 px-4 pt-2">
+        <div className="sticky top-3 z-20">
+          <Scoreboard
+            match={match}
+            balls={balls}
+            connectionStatus={connectionStatus}
+            lastSeq={lastSeq}
+          />
+        </div>
 
         <AdminControls matchId="demo" />
 
@@ -148,12 +167,12 @@ export default function App() {
         </div>
       </main>
 
-      {/* Mobile bottom navigation matching reference style */}
+      {/* Floating curved mobile bottom navigation */}
       <nav
         aria-label="Mobile match sections"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.06] bg-[#121417]/95 backdrop-blur-md lg:hidden"
+        className="glass-card fixed inset-x-4 bottom-4 z-30 mx-auto max-w-md rounded-3xl px-2 py-1 shadow-2xl lg:hidden"
       >
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-5 gap-1">
           {MOBILE_TABS.map(({ id, label, icon: Icon }) => {
             const active = mobileTab === id;
             return (
@@ -161,8 +180,10 @@ export default function App() {
                 key={id}
                 type="button"
                 onClick={() => setMobileTab(id)}
-                className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition ${
-                  active ? 'text-[#22C55E]' : 'text-zinc-500 hover:text-zinc-300'
+                className={`flex flex-col items-center gap-1 rounded-2xl py-2 text-[11px] font-medium transition ${
+                  active
+                    ? 'bg-[#22C55E]/15 text-[#22C55E]'
+                    : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -174,7 +195,7 @@ export default function App() {
       </nav>
 
       <AuthModal isOpen={authOpen} onClose={() => setAuthOpen(false)} />
-      <BallEventOverlay />
+      <ReactionOverlay />
     </div>
   );
 }

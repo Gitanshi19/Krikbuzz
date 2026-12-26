@@ -22,6 +22,8 @@ export const useMatchStore = create((set) => ({
   match: null,
   balls: [],
   chatMessages: [],
+  reactionCounts: { cheers: 0, popcorn: 0, poppers: 0, heartbreak: 0 },
+  lastReactionEvent: null,
   leaderboard: [],
   commentaries: {},
   voiceEnabled: false,
@@ -67,6 +69,14 @@ export const useMatchStore = create((set) => ({
 
   setLeaderboard: (leaderboard) => set({ leaderboard }),
 
+  setReactionCounts: (reactionCounts) => set({ reactionCounts }),
+
+  applyReactionEvent: (reaction, counts) =>
+    set({
+      reactionCounts: counts,
+      lastReactionEvent: { id: Date.now() + Math.random(), reaction },
+    }),
+
   applyBallEvent: (matchId, event) =>
     set((state) => {
       const { ball, match, seq } = event;
@@ -94,4 +104,31 @@ export const useMatchStore = create((set) => ({
       match: event.match || state.match,
       lastSeq: Math.max(state.lastSeq, event.lastSeq || 0),
     })),
+
+  applySyncBatch: (matchId, replayedBalls, match, syncLastSeq) =>
+    set((state) => {
+      const mergedMap = new Map();
+      for (const b of state.balls) {
+        mergedMap.set(b.seq, b);
+      }
+      for (const b of replayedBalls) {
+        if (b && typeof b.seq === 'number') {
+          mergedMap.set(b.seq, b);
+        }
+      }
+
+      const nextBalls = Array.from(mergedMap.values())
+        .sort((a, b) => b.seq - a.seq)
+        .slice(0, 120);
+
+      const maxBallSeq = nextBalls[0]?.seq || 0;
+      const nextLastSeq = Math.max(state.lastSeq, syncLastSeq || 0, maxBallSeq);
+      saveStoredSeq(matchId, nextLastSeq);
+
+      return {
+        match: match || state.match,
+        balls: nextBalls,
+        lastSeq: nextLastSeq,
+      };
+    }),
 }));

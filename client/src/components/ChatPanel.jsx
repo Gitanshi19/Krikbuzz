@@ -1,14 +1,57 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Send } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore.js';
+import { useMatchStore } from '../store/useMatchStore.js';
+import { API_URL } from '../config/api.js';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const REACTIONS = [
+  { id: 'cheers', emoji: '🍻', label: 'Cheers' },
+  { id: 'popcorn', emoji: '🍿', label: 'Popcorn' },
+  { id: 'poppers', emoji: '🎉', label: 'Poppers' },
+  { id: 'heartbreak', emoji: '💔', label: 'Heartbreak' },
+];
+
+function getInitials(name = 'Fan') {
+  return name
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+}
 
 export default function ChatPanel({ matchId = 'demo', messages, onRequireAuth }) {
   const token = useAuthStore((s) => s.token);
+  const reactionCounts = useMatchStore((s) => s.reactionCounts);
+
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
+
+  const listRef = useRef(null);
+
+  // Auto-scroll smoothly as fast messages arrive
+  useEffect(() => {
+    if (listRef.current) {
+      listRef.current.scrollTo({
+        top: listRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    }
+  }, [messages.length]);
+
+  async function triggerReaction(type) {
+    try {
+      await fetch(`${API_URL}/api/matches/${encodeURIComponent(matchId)}/reactions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type }),
+      });
+    } catch {
+      // Ignore transient network errors on quick taps
+    }
+  }
 
   async function handleSend(e) {
     e.preventDefault();
@@ -40,43 +83,94 @@ export default function ChatPanel({ matchId = 'demo', messages, onRequireAuth })
   }
 
   return (
-    <section className="glass-card flex flex-col rounded-2xl p-5">
-      <div className="mb-3 flex items-center justify-between">
+    <section className="relative flex flex-col">
+      {/* Minimal Header (no outer card boundary) */}
+      <div className="mb-2.5 flex items-center justify-between px-1">
         <h3 className="text-sm font-semibold text-white">Fan Chat</h3>
-        <span className="inline-flex items-center gap-1 text-[11px] text-[#4ADE80]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" />
-          Moderated
+        <span className="inline-flex items-center gap-1.5 text-[11px] text-[#4ADE80]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E] animate-pulse" />
+          Live Stream
         </span>
       </div>
 
-      <div className="glass-inset h-56 space-y-2 overflow-y-auto rounded-xl p-3">
+      {/* Floating individual message cards */}
+      <div
+        ref={listRef}
+        className="h-60 space-y-2 overflow-y-auto pr-1"
+      >
         {messages.length === 0 ? (
-          <p className="py-16 text-center text-xs text-zinc-500">
+          <div className="rounded-2xl border border-white/[0.06] bg-[#1A1D21]/80 py-14 text-center text-xs text-zinc-500">
             No messages yet. Start the match banter!
-          </p>
+          </div>
         ) : (
-          messages.map((m) => (
-            <div key={m.id} className="text-xs leading-relaxed sm:text-sm">
-              <span className="font-semibold text-[#4ADE80]">{m.userName}: </span>
-              <span className="text-zinc-200">{m.text}</span>
-            </div>
-          ))
+          <AnimatePresence initial={false}>
+            {messages.map((m) => (
+              <motion.div
+                key={m.id}
+                layout="position"
+                initial={{ opacity: 0, y: 12, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
+                className="flex w-fit max-w-[90%] items-end gap-2"
+              >
+                <div
+                  title={m.userName}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#22C55E]/30 bg-[#22C55E]/15 text-[10px] font-bold text-[#4ADE80]"
+                >
+                  {getInitials(m.userName)}
+                </div>
+                <div className="relative rounded-2xl rounded-bl-sm border border-white/[0.06] bg-[#1A1D21]/90 px-3.5 py-2 shadow-md">
+                  {/* Speech-bubble tail pointing toward avatar */}
+                  <span
+                    aria-hidden="true"
+                    className="absolute -left-1.5 bottom-1.5 h-3 w-3 rotate-45 border-b border-l border-white/[0.06] bg-[#1A1D21]/90"
+                  />
+                  <p className="relative text-xs leading-relaxed text-zinc-100 sm:text-sm">
+                    {m.text}
+                  </p>
+                  <p className="relative mt-0.5 text-[10px] font-medium text-[#4ADE80]/85">
+                    {m.userName}
+                  </p>
+                </div>
+              </motion.div>
+            ))}
+          </AnimatePresence>
         )}
       </div>
 
+      {/* Stadium Reaction Bar */}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        {REACTIONS.map((r) => (
+          <motion.button
+            key={r.id}
+            type="button"
+            whileTap={{ scale: 0.88 }}
+            onClick={() => triggerReaction(r.id)}
+            aria-label={r.label}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#1A1D21]/90 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-[#22C55E]/40 hover:bg-[#22262C]"
+          >
+            <span className="text-sm leading-none">{r.emoji}</span>
+            <span className="tabular-nums text-[11px] text-zinc-400">
+              {reactionCounts?.[r.id] || 0}
+            </span>
+          </motion.button>
+        ))}
+      </div>
+
       {error && (
-        <p className="mt-2.5 rounded-xl bg-[#DC2626]/15 px-3 py-2 text-xs text-rose-300">
+        <p className="mt-2 rounded-xl bg-[#DC2626]/15 px-3 py-2 text-xs text-rose-300">
           {error}
         </p>
       )}
 
-      <form onSubmit={handleSend} className="mt-3 flex gap-2">
+      {/* Chat Input */}
+      <form onSubmit={handleSend} className="mt-2.5 flex gap-2">
         <input
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={token ? 'Say something about the match...' : 'Sign in to chat...'}
-          className="min-w-0 flex-1 rounded-full border border-white/[0.08] bg-[#24282E] px-4 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-[#22C55E] focus:outline-none sm:text-sm"
+          className="min-w-0 flex-1 rounded-full border border-white/[0.08] bg-[#1A1D21]/90 px-4 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-[#22C55E] focus:outline-none sm:text-sm"
         />
         <button
           type="submit"

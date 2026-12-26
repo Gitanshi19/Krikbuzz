@@ -1,8 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useMatchStore } from '../store/useMatchStore.js';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:5000/ws';
+import { API_URL, WS_URL } from '../config/api.js';
 
 export function useMatchSocket(matchId = 'demo') {
   const wsRef = useRef(null);
@@ -14,9 +12,12 @@ export function useMatchSocket(matchId = 'demo') {
   const setConnectionStatus = useMatchStore((s) => s.setConnectionStatus);
   const applyBallEvent = useMatchStore((s) => s.applyBallEvent);
   const applySyncEvent = useMatchStore((s) => s.applySyncEvent);
+  const applySyncBatch = useMatchStore((s) => s.applySyncBatch);
   const setChatMessages = useMatchStore((s) => s.setChatMessages);
   const appendChatMessage = useMatchStore((s) => s.appendChatMessage);
   const setLeaderboard = useMatchStore((s) => s.setLeaderboard);
+  const setReactionCounts = useMatchStore((s) => s.setReactionCounts);
+  const applyReactionEvent = useMatchStore((s) => s.applyReactionEvent);
   const applyCommentaryReady = useMatchStore((s) => s.applyCommentaryReady);
 
   useEffect(() => {
@@ -24,10 +25,11 @@ export function useMatchSocket(matchId = 'demo') {
 
     async function bootstrapMatch() {
       try {
-        const [matchesRes, chatRes, lbRes] = await Promise.all([
+        const [matchesRes, chatRes, lbRes, reactRes] = await Promise.all([
           fetch(`${API_URL}/api/matches`),
           fetch(`${API_URL}/api/matches/${encodeURIComponent(matchId)}/chat`),
           fetch(`${API_URL}/api/matches/${encodeURIComponent(matchId)}/leaderboard`),
+          fetch(`${API_URL}/api/matches/${encodeURIComponent(matchId)}/reactions`),
         ]);
         if (matchesRes.ok) {
           const data = await matchesRes.json();
@@ -41,6 +43,10 @@ export function useMatchSocket(matchId = 'demo') {
         if (lbRes.ok) {
           const lbData = await lbRes.json();
           setLeaderboard(lbData.leaderboard || []);
+        }
+        if (reactRes.ok) {
+          const reactData = await reactRes.json();
+          if (reactData.counts) setReactionCounts(reactData.counts);
         }
       } catch {
         // WebSocket sync will also hydrate match state
@@ -63,17 +69,32 @@ export function useMatchSocket(matchId = 'demo') {
         setConnectionStatus('connected');
       };
 
+      const replayBuffer = [];
+      let isSynced = false;
+
       ws.onmessage = (msg) => {
         try {
           const event = JSON.parse(msg.data);
           if (event.type === 'ball') {
-            applyBallEvent(matchId, event);
+            if (event.replayed && !isSynced) {
+              replayBuffer.push(event.ball);
+            } else {
+              applyBallEvent(matchId, event);
+            }
           } else if (event.type === 'sync') {
-            applySyncEvent(event);
+            isSynced = true;
+            if (replayBuffer.length > 0) {
+              applySyncBatch(matchId, replayBuffer, event.match, event.lastSeq);
+              replayBuffer.length = 0;
+            } else {
+              applySyncEvent(event);
+            }
           } else if (event.type === 'chat' && event.message) {
             appendChatMessage(event.message);
           } else if (event.type === 'leaderboard_update' && event.leaderboard) {
             setLeaderboard(event.leaderboard);
+          } else if (event.type === 'reaction' && event.counts) {
+            applyReactionEvent(event.reaction, event.counts);
           } else if (event.type === 'commentary_ready') {
             applyCommentaryReady(event);
           }
@@ -109,9 +130,12 @@ export function useMatchSocket(matchId = 'demo') {
     setConnectionStatus,
     applyBallEvent,
     applySyncEvent,
+    applySyncBatch,
     setChatMessages,
     appendChatMessage,
     setLeaderboard,
+    setReactionCounts,
+    applyReactionEvent,
     applyCommentaryReady,
   ]);
 }
